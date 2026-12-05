@@ -29,6 +29,9 @@
     <a href="https://github.com/hilalglitchly/Lightweight-Bookmark/issues/new?labels=bug">Report Bug</a>
     ·
     <a href="https://github.com/hilalglitchly/Lightweight-Bookmark/issues/new?labels=enhancement">Request Feature</a>
+    <br />
+    <br />
+    🌐 <strong>English</strong> · <a href="README.id.md">Bahasa Indonesia</a>
   </p>
 </div>
 
