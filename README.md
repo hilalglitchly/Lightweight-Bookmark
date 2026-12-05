@@ -158,9 +158,9 @@ Install **Lightweight Bookmark** locally in any Chromium-based browser (Brave, G
 - [x] Auto Light/Dark theme support & high-contrast extension icon
 - [x] Security hardening (CSP, URL protocol validation, zero `innerHTML`)
 - [x] Domain & parent folder subtitle in search results, middle-click folder Open All, and 10+ tab confirmation
-- [ ] Toast "Undo" action after deleting a single bookmark
-- [ ] Drag bookmarks directly onto folders to move them across folders
-- [ ] Accessibility enhancements (`role="dialog"`, focus trap, `aria-selected`)
+- [x] Toast "Undo" action after deleting a single bookmark
+- [x] Drag bookmarks directly onto folders to move them across folders
+- [x] Accessibility enhancements (`role="dialog"`, `inert` background containment, `aria-selected`)
 
 See the [open issues](https://github.com/hilalglitchly/Lightweight-Bookmark/issues) for a full list of proposed features and known issues.
 

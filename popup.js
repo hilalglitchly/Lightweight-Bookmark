@@ -1,4 +1,5 @@
 document.addEventListener('DOMContentLoaded', () => {
+    const appContainer = document.getElementById('appContainer');
     const searchInput = document.getElementById('searchInput');
     const bookmarkList = document.getElementById('bookmarkList');
     const breadcrumbDiv = document.getElementById('breadcrumb');
@@ -41,6 +42,7 @@ document.addEventListener('DOMContentLoaded', () => {
     let isSearching = false;
     let pinnedFolderId = null;
     let toastTimeout = null;
+    let lastFocusedElement = null;
 
     // Drag & Drop state
     let draggedItem = null;
@@ -49,15 +51,35 @@ document.addEventListener('DOMContentLoaded', () => {
 
 
 
-    // Toast Notification helper
-    function showToast(message, type = 'success') {
+    // Toast Notification helper (supports optional action button such as Undo)
+    function showToast(message, type = 'success', options = {}) {
         if (!toast) return;
         clearTimeout(toastTimeout);
-        toast.textContent = message;
-        toast.className = `toast show ${type === 'error' ? 'toast-error' : 'toast-success'}`;
+        toast.textContent = '';
+
+        const msgSpan = document.createElement('span');
+        msgSpan.className = 'toast-message';
+        msgSpan.textContent = message;
+        toast.appendChild(msgSpan);
+
+        const hasAction = Boolean(options.actionText && typeof options.onAction === 'function');
+        if (hasAction) {
+            const actionBtn = document.createElement('button');
+            actionBtn.type = 'button';
+            actionBtn.className = 'toast-action';
+            actionBtn.textContent = options.actionText;
+            actionBtn.addEventListener('click', () => {
+                clearTimeout(toastTimeout);
+                toast.className = 'toast';
+                options.onAction();
+            });
+            toast.appendChild(actionBtn);
+        }
+
+        toast.className = `toast show${hasAction ? ' has-action' : ''} ${type === 'error' ? 'toast-error' : 'toast-success'}`;
         toastTimeout = setTimeout(() => {
-            toast.classList.remove('show');
-        }, 2200);
+            toast.classList.remove('show', 'has-action');
+        }, options.duration || 2200);
     }
 
     // Security: URL validation — block dangerous protocols
@@ -177,8 +199,22 @@ document.addEventListener('DOMContentLoaded', () => {
         contextMenu.style.display = 'none';
     });
 
+    function setBackgroundInert(isInert) {
+        if (appContainer) appContainer.inert = isInert;
+    }
+
+    function restoreFocusAfterModal() {
+        setBackgroundInert(false);
+        if (lastFocusedElement && typeof lastFocusedElement.focus === 'function') {
+            lastFocusedElement.focus();
+        }
+        lastFocusedElement = null;
+    }
+
     // Modal Handlers: Confirmation (Delete / Open All)
     function openConfirmModal({ title, desc, confirmText = 'Confirm', isDanger = true, onConfirm }) {
+        lastFocusedElement = document.activeElement;
+        setBackgroundInert(true);
         deleteModalTitle.textContent = title;
         deleteModalDesc.textContent = desc;
         deleteModalConfirm.textContent = confirmText;
@@ -225,9 +261,62 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function deleteTarget(target) {
+        if (!target || !target.id) return;
+        if (target.isFolder) {
+            openDeleteModal(target);
+            return;
+        }
+        // Single bookmark: delete immediately and offer 5s Undo toast
+        chrome.bookmarks.get(target.id, (nodes) => {
+            const snapshot = (!chrome.runtime.lastError && nodes && nodes[0]) ? nodes[0] : null;
+            chrome.bookmarks.remove(target.id, () => {
+                if (chrome.runtime.lastError) {
+                    showToast(`Failed: ${chrome.runtime.lastError.message}`, 'error');
+                    return;
+                }
+                if (isSearching) {
+                    fetchAndRenderSearch(searchInput.value.trim());
+                } else {
+                    fetchAndRenderFolder(currentFolderId);
+                }
+
+                const label = (snapshot && snapshot.title) || target.title || 'bookmark';
+                if (snapshot && snapshot.url && snapshot.parentId) {
+                    showToast(`Deleted "${label}"`, 'success', {
+                        actionText: 'Undo',
+                        duration: 5000,
+                        onAction: () => {
+                            chrome.bookmarks.create({
+                                parentId: snapshot.parentId,
+                                index: snapshot.index,
+                                title: snapshot.title,
+                                url: snapshot.url
+                            }, () => {
+                                if (chrome.runtime.lastError) {
+                                    showToast(`Undo failed: ${chrome.runtime.lastError.message}`, 'error');
+                                    return;
+                                }
+                                showToast('Restored bookmark');
+                                if (isSearching) {
+                                    fetchAndRenderSearch(searchInput.value.trim());
+                                } else {
+                                    fetchAndRenderFolder(currentFolderId);
+                                }
+                            });
+                        }
+                    });
+                } else {
+                    showToast(`Deleted "${label}"`);
+                }
+            });
+        });
+    }
+
     function closeDeleteModal() {
         deleteModal.style.display = 'none';
         pendingConfirmAction = null;
+        restoreFocusAfterModal();
     }
 
     deleteModalConfirm.addEventListener('click', () => {
@@ -243,6 +332,8 @@ document.addEventListener('DOMContentLoaded', () => {
 
     // Modal Handlers: New Folder
     function openNewFolderModal(parentId, parentName) {
+        lastFocusedElement = document.activeElement;
+        setBackgroundInert(true);
         newFolderParentId = (parentId === '0' || !parentId) ? '1' : parentId;
         newFolderParentName = parentName || (newFolderParentId === '1' ? 'Bookmarks bar' : currentFolderName);
         newFolderLocation.textContent = `In "${newFolderParentName}"`;
@@ -258,6 +349,7 @@ document.addEventListener('DOMContentLoaded', () => {
         newFolderModal.style.display = 'none';
         newFolderParentId = null;
         newFolderInput.value = '';
+        restoreFocusAfterModal();
     }
 
     newFolderConfirm.addEventListener('click', () => {
@@ -315,7 +407,7 @@ document.addEventListener('DOMContentLoaded', () => {
     // Context menu action: Delete
     menuDelete.addEventListener('click', () => {
         if (contextTarget && contextTarget.id) {
-            openDeleteModal(contextTarget);
+            deleteTarget(contextTarget);
         }
         contextMenu.style.display = 'none';
     });
@@ -559,6 +651,8 @@ document.addEventListener('DOMContentLoaded', () => {
         if (showBack && !isSearching) {
             const li = document.createElement('li');
             li.className = 'back-btn';
+            li.setAttribute('role', 'option');
+            li.setAttribute('aria-selected', 'false');
             const backIcon = document.createElement('span');
             backIcon.className = 'bookmark-icon';
             backIcon.style.cssText = 'display:flex;align-items:center;justify-content:center';
@@ -599,6 +693,8 @@ document.addEventListener('DOMContentLoaded', () => {
         bookmarks.forEach((bookmark, bIndex) => {
             const li = document.createElement('li');
             const a = document.createElement('a');
+            li.setAttribute('role', 'option');
+            li.setAttribute('aria-selected', 'false');
 
             // Drag & Drop attributes (only in folder view, not search)
             if (!isSearching) {
@@ -802,7 +898,7 @@ document.addEventListener('DOMContentLoaded', () => {
                         const anchor = selectedLi.querySelector('a');
                         const title = anchor ? anchor.textContent : 'item';
                         const isFolder = selectedLi.classList.contains('folder-item');
-                        openDeleteModal({ id: bookmarkId, title, isFolder });
+                        deleteTarget({ id: bookmarkId, title, isFolder });
                         return;
                     }
                 }
@@ -836,11 +932,11 @@ document.addEventListener('DOMContentLoaded', () => {
 
     function updateSelection(items) {
         items.forEach((item, index) => {
-            if (index === currentIndex) {
-                item.classList.add('selected');
+            const isSelected = index === currentIndex;
+            item.classList.toggle('selected', isSelected);
+            item.setAttribute('aria-selected', isSelected ? 'true' : 'false');
+            if (isSelected) {
                 item.scrollIntoView({ block: 'nearest' });
-            } else {
-                item.classList.remove('selected');
             }
         });
     }
@@ -853,6 +949,18 @@ document.addEventListener('DOMContentLoaded', () => {
             dropIndicator.className = 'drop-indicator';
         }
         return dropIndicator;
+    }
+
+    function clearFolderDropHighlight() {
+        bookmarkList.querySelectorAll('li.drop-into-folder').forEach(el => {
+            el.classList.remove('drop-into-folder');
+        });
+    }
+
+    function isFolderDropZone(li, clientY, bookmark) {
+        if (bookmark.url || draggedBookmarkId === bookmark.id) return false;
+        const rect = li.getBoundingClientRect();
+        return clientY >= rect.top + rect.height * 0.25 && clientY <= rect.top + rect.height * 0.75;
     }
 
     function setupDragEvents(li, bookmark) {
@@ -870,7 +978,14 @@ document.addEventListener('DOMContentLoaded', () => {
             }
             draggedItem = null;
             draggedBookmarkId = null;
+            clearFolderDropHighlight();
             removeDropIndicator();
+        });
+
+        li.addEventListener('dragleave', (e) => {
+            if (!li.contains || !li.contains(e.relatedTarget)) {
+                li.classList.remove('drop-into-folder');
+            }
         });
 
         li.addEventListener('dragover', (e) => {
@@ -878,6 +993,14 @@ document.addEventListener('DOMContentLoaded', () => {
             e.dataTransfer.dropEffect = 'move';
             if (!draggedItem || draggedItem === li) return;
 
+            if (isFolderDropZone(li, e.clientY, bookmark)) {
+                removeDropIndicator();
+                clearFolderDropHighlight();
+                li.classList.add('drop-into-folder');
+                return;
+            }
+
+            clearFolderDropHighlight();
             const rect = li.getBoundingClientRect();
             const midY = rect.top + rect.height / 2;
             const indicator = createDropIndicator();
@@ -894,6 +1017,22 @@ document.addEventListener('DOMContentLoaded', () => {
         li.addEventListener('drop', (e) => {
             e.preventDefault();
             if (!draggedItem || draggedItem === li) return;
+
+            const dropIntoFolder = isFolderDropZone(li, e.clientY, bookmark);
+            clearFolderDropHighlight();
+            removeDropIndicator();
+
+            if (dropIntoFolder) {
+                chrome.bookmarks.move(draggedBookmarkId, { parentId: bookmark.id }, () => {
+                    if (chrome.runtime.lastError) {
+                        showToast('Move failed', 'error');
+                        return;
+                    }
+                    showToast(`Moved to "${bookmark.title || 'folder'}"`);
+                    fetchAndRenderFolder(currentFolderId);
+                });
+                return;
+            }
 
             const rect = li.getBoundingClientRect();
             const midY = rect.top + rect.height / 2;
@@ -921,8 +1060,6 @@ document.addEventListener('DOMContentLoaded', () => {
                 }
                 fetchAndRenderFolder(currentFolderId);
             });
-
-            removeDropIndicator();
         });
     }
 

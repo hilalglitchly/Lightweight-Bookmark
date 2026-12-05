@@ -158,9 +158,9 @@ Pasang **Lightweight Bookmark** secara lokal di browser berbasis Chromium (Brave
 - [x] Dukungan tema Terang/Gelap otomatis & ikon ekstensi kontras tinggi
 - [x] Penguatan keamanan (CSP, validasi protokol URL, nol `innerHTML`)
 - [x] Subtitle domain & folder induk di hasil pencarian, klik tengah folder Open All, serta konfirmasi untuk 10+ tab
-- [ ] Tombol "Undo" pada toast setelah menghapus satu bookmark
-- [ ] Drag bookmark langsung ke folder untuk memindahkannya antar folder
-- [ ] Peningkatan aksesibilitas (`role="dialog"`, focus trap, `aria-selected`)
+- [x] Tombol "Undo" pada toast setelah menghapus satu bookmark
+- [x] Drag bookmark langsung ke folder untuk memindahkannya antar folder
+- [x] Peningkatan aksesibilitas (`role="dialog"`, `inert` pada latar belakang, `aria-selected`)
 
 Lihat [daftar issues](https://github.com/hilalglitchly/Lightweight-Bookmark/issues) untuk daftar lengkap fitur yang diusulkan dan masalah yang diketahui.
 
