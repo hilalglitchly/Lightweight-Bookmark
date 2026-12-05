@@ -157,8 +157,8 @@ Install **Lightweight Bookmark** locally in any Chromium-based browser (Brave, G
 - [x] Duplicate URL detection & `Ctrl/Cmd + Click` background open
 - [x] Auto Light/Dark theme support & high-contrast extension icon
 - [x] Security hardening (CSP, URL protocol validation, zero `innerHTML`)
+- [x] Domain & parent folder subtitle in search results, middle-click folder Open All, and 10+ tab confirmation
 - [ ] Toast "Undo" action after deleting a single bookmark
-- [ ] Show domain or parent folder subtitle in search results
 - [ ] Drag bookmarks directly onto folders to move them across folders
 - [ ] Accessibility enhancements (`role="dialog"`, focus trap, `aria-selected`)
 

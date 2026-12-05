@@ -16,13 +16,14 @@ document.addEventListener('DOMContentLoaded', () => {
     const menuDelete = document.getElementById('menuDelete');
     let contextTarget = null; // { id, url, isFolder, liElement, title }
 
-    // Modal Elements - Delete Confirmation
+    // Modal Elements - Confirmation (Delete / Open All)
     const deleteModal = document.getElementById('deleteModal');
     const deleteModalTitle = document.getElementById('deleteModalTitle');
     const deleteModalDesc = document.getElementById('deleteModalDesc');
     const deleteModalCancel = document.getElementById('deleteModalCancel');
     const deleteModalConfirm = document.getElementById('deleteModalConfirm');
-    let pendingDeleteTarget = null; // { id, title, isFolder }
+    const deleteModalIcon = deleteModal.querySelector('.modal-icon');
+    let pendingConfirmAction = null;
 
     // Modal Elements - New Folder
     const newFolderModal = document.getElementById('newFolderModal');
@@ -119,6 +120,8 @@ document.addEventListener('DOMContentLoaded', () => {
     const PIN_PATHS = ['M12 17v5', 'M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z'];
     const CHEVRON_LEFT_PATH = 'm15 18-6-6 6-6';
     const FOLDER_PATH = 'M22 19A2 2 0 0119 22H5a2 2 0 01-2-2V5a2 2 0 012-2h5l2 3H19a2 2 0 012 2Z';
+    const TRASH_PATHS = ['M3 6h18', 'M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6', 'M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2', 'M10 11v6', 'M14 11v6'];
+    const EXTERNAL_LINK_PATHS = ['M15 3h6v6', 'M10 14 21 3', 'M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6'];
 
     function updatePinIcon() {
         const isPinned = currentFolderId === pinnedFolderId;
@@ -174,47 +177,63 @@ document.addEventListener('DOMContentLoaded', () => {
         contextMenu.style.display = 'none';
     });
 
-    // Modal Handlers: Delete Confirmation
-    function openDeleteModal(target) {
-        if (!target || !target.id) return;
-        pendingDeleteTarget = target;
-        if (target.isFolder) {
-            deleteModalTitle.textContent = 'Delete Folder?';
-            deleteModalDesc.textContent = `Delete "${target.title || 'this folder'}" and all its bookmarks? This action cannot be undone.`;
-        } else {
-            deleteModalTitle.textContent = 'Delete Bookmark?';
-            deleteModalDesc.textContent = `Are you sure you want to delete "${target.title || 'this bookmark'}"?`;
+    // Modal Handlers: Confirmation (Delete / Open All)
+    function openConfirmModal({ title, desc, confirmText = 'Confirm', isDanger = true, onConfirm }) {
+        deleteModalTitle.textContent = title;
+        deleteModalDesc.textContent = desc;
+        deleteModalConfirm.textContent = confirmText;
+        deleteModalConfirm.className = isDanger ? 'modal-btn modal-btn-danger' : 'modal-btn modal-btn-primary';
+        if (deleteModalIcon) {
+            deleteModalIcon.className = isDanger ? 'modal-icon modal-icon-danger' : 'modal-icon modal-icon-accent';
+            deleteModalIcon.textContent = '';
+            deleteModalIcon.appendChild(createSVGIcon(isDanger ? TRASH_PATHS : EXTERNAL_LINK_PATHS, 18));
         }
+        pendingConfirmAction = onConfirm;
         deleteModal.style.display = 'flex';
         setTimeout(() => {
             deleteModalCancel.focus();
         }, 50);
     }
 
+    function openDeleteModal(target) {
+        if (!target || !target.id) return;
+        const title = target.isFolder ? 'Delete Folder?' : 'Delete Bookmark?';
+        const desc = target.isFolder
+            ? `Delete "${target.title || 'this folder'}" and all its bookmarks? This action cannot be undone.`
+            : `Are you sure you want to delete "${target.title || 'this bookmark'}"?`;
+
+        openConfirmModal({
+            title,
+            desc,
+            confirmText: 'Delete',
+            isDanger: true,
+            onConfirm: () => {
+                const removeFunc = target.isFolder ? chrome.bookmarks.removeTree : chrome.bookmarks.remove;
+                removeFunc(target.id, () => {
+                    if (chrome.runtime.lastError) {
+                        showToast(`Failed: ${chrome.runtime.lastError.message}`, 'error');
+                        return;
+                    }
+                    showToast(`Deleted "${target.title || 'item'}"`);
+                    if (isSearching) {
+                        fetchAndRenderSearch(searchInput.value.trim());
+                    } else {
+                        fetchAndRenderFolder(currentFolderId);
+                    }
+                });
+            }
+        });
+    }
+
     function closeDeleteModal() {
         deleteModal.style.display = 'none';
-        pendingDeleteTarget = null;
+        pendingConfirmAction = null;
     }
 
     deleteModalConfirm.addEventListener('click', () => {
-        if (pendingDeleteTarget && pendingDeleteTarget.id) {
-            const target = pendingDeleteTarget;
-            const removeFunc = target.isFolder ? chrome.bookmarks.removeTree : chrome.bookmarks.remove;
-            removeFunc(target.id, () => {
-                if (chrome.runtime.lastError) {
-                    showToast(`Failed: ${chrome.runtime.lastError.message}`, 'error');
-                    closeDeleteModal();
-                    return;
-                }
-                showToast(`Deleted "${target.title || 'item'}"`);
-                closeDeleteModal();
-                if (isSearching) {
-                    fetchAndRenderSearch(searchInput.value.trim());
-                } else {
-                    fetchAndRenderFolder(currentFolderId);
-                }
-            });
-        }
+        const action = pendingConfirmAction;
+        closeDeleteModal();
+        if (action) action();
     });
 
     deleteModalCancel.addEventListener('click', closeDeleteModal);
@@ -301,20 +320,19 @@ document.addEventListener('DOMContentLoaded', () => {
         contextMenu.style.display = 'none';
     });
 
-    // Context menu action: Open All in New Tabs (folders only)
-    menuOpenAll.addEventListener('click', () => {
-        if (contextTarget && contextTarget.id && contextTarget.isFolder) {
-            chrome.bookmarks.getChildren(contextTarget.id, (children) => {
-                const links = children.filter(c => c.url);
-                if (links.length === 0) {
-                    showToast('Folder has no bookmarks', 'error');
-                    return;
-                }
-                const safeLinks = links.filter(c => isSafeUrl(c.url));
-                if (safeLinks.length === 0) {
-                    showToast('Blocked: no safe URLs in folder', 'error');
-                    return;
-                }
+    function openAllInFolder(folderId, folderTitle) {
+        chrome.bookmarks.getChildren(folderId, (children) => {
+            const links = (children || []).filter(c => c.url);
+            if (links.length === 0) {
+                showToast('Folder has no bookmarks', 'error');
+                return;
+            }
+            const safeLinks = links.filter(c => isSafeUrl(c.url));
+            if (safeLinks.length === 0) {
+                showToast('Blocked: no safe URLs in folder', 'error');
+                return;
+            }
+            const runOpen = () => {
                 safeLinks.forEach(child => {
                     chrome.tabs.create({ url: child.url, active: false });
                 });
@@ -322,7 +340,26 @@ document.addEventListener('DOMContentLoaded', () => {
                 showToast(skipped > 0
                     ? `Opened ${safeLinks.length} tabs (${skipped} unsafe skipped)`
                     : `Opened ${safeLinks.length} tabs`);
-            });
+            };
+
+            if (safeLinks.length >= 10) {
+                openConfirmModal({
+                    title: `Open ${safeLinks.length} Tabs?`,
+                    desc: `Open all ${safeLinks.length} bookmarks in "${folderTitle || 'this folder'}" in new tabs?`,
+                    confirmText: 'Open All',
+                    isDanger: false,
+                    onConfirm: runOpen
+                });
+                return;
+            }
+            runOpen();
+        });
+    }
+
+    // Context menu action: Open All in New Tabs (folders only)
+    menuOpenAll.addEventListener('click', () => {
+        if (contextTarget && contextTarget.id && contextTarget.isFolder) {
+            openAllInFolder(contextTarget.id, contextTarget.title);
         }
         contextMenu.style.display = 'none';
     });
@@ -333,6 +370,7 @@ document.addEventListener('DOMContentLoaded', () => {
             const li = contextTarget.liElement;
             const anchor = li.querySelector('a');
             if (!anchor) return;
+            const hideTarget = li.querySelector('.bookmark-info') || anchor;
 
             const oldName = anchor.textContent;
             const input = document.createElement('input');
@@ -340,7 +378,7 @@ document.addEventListener('DOMContentLoaded', () => {
             input.className = 'rename-input';
             input.value = oldName;
 
-            anchor.style.display = 'none';
+            hideTarget.style.display = 'none';
             li.appendChild(input);
             input.focus();
             input.select();
@@ -358,7 +396,7 @@ document.addEventListener('DOMContentLoaded', () => {
                     });
                 }
                 input.remove();
-                anchor.style.display = '';
+                hideTarget.style.display = '';
             };
 
             input.addEventListener('blur', commitRename);
@@ -471,16 +509,46 @@ document.addEventListener('DOMContentLoaded', () => {
         });
     }
 
+    function collectFolderTitles(nodes, map) {
+        (nodes || []).forEach(node => {
+            if (!node.url && node.id) {
+                if (node.title) map[node.id] = node.title;
+                if (node.children) collectFolderTitles(node.children, map);
+            }
+        });
+    }
+
+    function getSearchMeta(bookmark, folderMap) {
+        const parentTitle = (folderMap && bookmark.parentId && folderMap[bookmark.parentId]) || '';
+        if (!bookmark.url) {
+            return ['Folder', parentTitle].filter(Boolean).join(' · ');
+        }
+        let host = '';
+        try {
+            host = new URL(bookmark.url).hostname.replace(/^www\./, '');
+        } catch {}
+        return [host, parentTitle].filter(Boolean).join(' · ');
+    }
+
     // Fetch and render search results
     function fetchAndRenderSearch(query) {
         chrome.bookmarks.search(query, (results) => {
+            if (results.length > 0 && chrome.bookmarks.getTree) {
+                chrome.bookmarks.getTree((tree) => {
+                    const folderMap = {};
+                    collectFolderTitles(tree, folderMap);
+                    renderList(results, false, query, folderMap);
+                    updateBreadcrumb();
+                });
+                return;
+            }
             renderList(results, false, query);
             updateBreadcrumb();
         });
     }
 
     // Render list
-    function renderList(bookmarks, showBack = false, searchQuery = '') {
+    function renderList(bookmarks, showBack = false, searchQuery = '', folderMap = {}) {
         bookmarkList.innerHTML = '';
         currentIndex = -1;
 
@@ -592,10 +660,30 @@ document.addEventListener('DOMContentLoaded', () => {
                     searchInput.value = ''; 
                     fetchAndRenderFolder(currentFolderId);
                 });
+
+                // Middle-click folder to open all bookmarks inside
+                li.addEventListener('mousedown', (e) => {
+                    if (e.button === 1) {
+                        e.preventDefault();
+                        openAllInFolder(bookmark.id, displayName);
+                    }
+                });
             }
 
             li.appendChild(iconEl);
-            li.appendChild(a);
+            const metaText = isSearching ? getSearchMeta(bookmark, folderMap) : '';
+            if (metaText) {
+                const infoDiv = document.createElement('div');
+                infoDiv.className = 'bookmark-info';
+                infoDiv.appendChild(a);
+                const meta = document.createElement('span');
+                meta.className = 'bookmark-meta';
+                meta.textContent = metaText;
+                infoDiv.appendChild(meta);
+                li.appendChild(infoDiv);
+            } else {
+                li.appendChild(a);
+            }
 
             // Right-click context menu
             li.addEventListener('contextmenu', (e) => {

@@ -167,6 +167,26 @@ a {
     flex: 1;
 }
 
+.bookmark-info {
+    display: flex;
+    flex-direction: column;
+    flex: 1;
+    min-inline-size: 0;
+    gap: 1px;
+}
+
+.bookmark-info a {
+    flex: none;
+}
+
+.bookmark-meta {
+    font-size: 11px;
+    color: var(--text-muted);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
 /* Back Button & Folder Styling */
 .back-btn {
     display: inline-flex;

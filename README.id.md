@@ -157,8 +157,8 @@ Pasang **Lightweight Bookmark** secara lokal di browser berbasis Chromium (Brave
 - [x] Deteksi URL duplikat & `Ctrl/Cmd + Klik` untuk buka di tab background
 - [x] Dukungan tema Terang/Gelap otomatis & ikon ekstensi kontras tinggi
 - [x] Penguatan keamanan (CSP, validasi protokol URL, nol `innerHTML`)
+- [x] Subtitle domain & folder induk di hasil pencarian, klik tengah folder Open All, serta konfirmasi untuk 10+ tab
 - [ ] Tombol "Undo" pada toast setelah menghapus satu bookmark
-- [ ] Menampilkan domain atau nama folder induk di bawah hasil pencarian
 - [ ] Drag bookmark langsung ke folder untuk memindahkannya antar folder
 - [ ] Peningkatan aksesibilitas (`role="dialog"`, focus trap, `aria-selected`)
 
