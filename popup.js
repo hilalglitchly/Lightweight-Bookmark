@@ -310,10 +310,18 @@ document.addEventListener('DOMContentLoaded', () => {
                     showToast('Folder has no bookmarks', 'error');
                     return;
                 }
-                links.forEach(child => {
+                const safeLinks = links.filter(c => isSafeUrl(c.url));
+                if (safeLinks.length === 0) {
+                    showToast('Blocked: no safe URLs in folder', 'error');
+                    return;
+                }
+                safeLinks.forEach(child => {
                     chrome.tabs.create({ url: child.url, active: false });
                 });
-                showToast(`Opened ${links.length} tabs`);
+                const skipped = links.length - safeLinks.length;
+                showToast(skipped > 0
+                    ? `Opened ${safeLinks.length} tabs (${skipped} unsafe skipped)`
+                    : `Opened ${safeLinks.length} tabs`);
             });
         }
         contextMenu.style.display = 'none';
@@ -357,9 +365,11 @@ document.addEventListener('DOMContentLoaded', () => {
             input.addEventListener('keydown', (e) => {
                 if (e.key === 'Enter') {
                     e.preventDefault();
+                    e.stopPropagation();
                     commitRename();
                 } else if (e.key === 'Escape') {
                     e.preventDefault();
+                    e.stopPropagation();
                     input.value = oldName;
                     commitRename();
                 }

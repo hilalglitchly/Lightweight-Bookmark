@@ -54,26 +54,53 @@ function createFolderMenus(node, parentMenuId) {
     });
 }
 
+function isSafeUrl(url) {
+    if (!url) return false;
+    try {
+        const parsed = new URL(url);
+        const allowed = ['http:', 'https:', 'ftp:', 'file:', 'chrome:', 'brave:', 'chrome-extension:', 'edge:'];
+        return allowed.includes(parsed.protocol);
+    } catch {
+        return false;
+    }
+}
+
+function flashBadge(tabId, text, color) {
+    chrome.action.setBadgeText({ text, tabId });
+    chrome.action.setBadgeBackgroundColor({ color, tabId });
+    setTimeout(() => {
+        chrome.action.setBadgeText({ text: '', tabId });
+    }, 2000);
+}
+
 // Handle click — save bookmark to selected folder
 chrome.contextMenus.onClicked.addListener((info, tab) => {
     if (!info.menuItemId.startsWith('folder-') || !tab) return;
 
+    if (!isSafeUrl(tab.url)) {
+        flashBadge(tab.id, '!', '#d93025');
+        return;
+    }
+
     const folderId = info.menuItemId.replace('folder-', '');
 
-    chrome.bookmarks.create({
-        parentId: folderId,
-        title: tab.title || 'New Bookmark',
-        url: tab.url
-    }, (created) => {
-        if (chrome.runtime.lastError) {
-            console.error('Bookmark failed:', chrome.runtime.lastError.message);
+    chrome.bookmarks.search({ url: tab.url }, (existing) => {
+        if (!chrome.runtime.lastError && existing && existing.some(b => b.parentId === folderId)) {
+            flashBadge(tab.id, 'DUP', '#d97706');
             return;
         }
-        // Show badge as confirmation
-        chrome.action.setBadgeText({ text: '✓', tabId: tab.id });
-        chrome.action.setBadgeBackgroundColor({ color: '#6b6d6bff', tabId: tab.id });
-        setTimeout(() => {
-            chrome.action.setBadgeText({ text: '', tabId: tab.id });
-        }, 2000);
+
+        chrome.bookmarks.create({
+            parentId: folderId,
+            title: tab.title || 'New Bookmark',
+            url: tab.url
+        }, () => {
+            if (chrome.runtime.lastError) {
+                console.error('Bookmark failed:', chrome.runtime.lastError.message);
+                flashBadge(tab.id, '!', '#d93025');
+                return;
+            }
+            flashBadge(tab.id, '✓', '#6b6d6bff');
+        });
     });
 });
