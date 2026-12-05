@@ -6,6 +6,7 @@
 [![Forks][forks-shield]][forks-url]
 [![Stargazers][stars-shield]][stars-url]
 [![Issues][issues-shield]][issues-url]
+[![MIT License][license-shield]][license-url]
 [![Manifest V3][mv3-shield]][mv3-url]
 
 </div>
@@ -180,7 +181,7 @@ If you have a suggestion that would make this better, please fork the repo and c
 <!-- LICENSE -->
 ## License
 
-No `LICENSE` file is currently included in this repository. All rights reserved by the author unless a license file is added.
+Distributed under the MIT License. See [`LICENSE`](LICENSE) for more information.
 
 <p align="right">(<a href="#readme-top">back to top</a>)</p>
 
@@ -211,6 +212,8 @@ Project Link: [https://github.com/hilalglitchly/Lightweight-Bookmark](https://gi
 [stars-url]: https://github.com/hilalglitchly/Lightweight-Bookmark/stargazers
 [issues-shield]: https://img.shields.io/github/issues/hilalglitchly/Lightweight-Bookmark.svg?style=for-the-badge
 [issues-url]: https://github.com/hilalglitchly/Lightweight-Bookmark/issues
+[license-shield]: https://img.shields.io/github/license/hilalglitchly/Lightweight-Bookmark.svg?style=for-the-badge
+[license-url]: https://github.com/hilalglitchly/Lightweight-Bookmark/blob/main/LICENSE
 [mv3-shield]: https://img.shields.io/badge/Manifest-V3-4285F4?style=for-the-badge&logo=googlechrome&logoColor=white
 [mv3-url]: https://developer.chrome.com/docs/extensions/mv3/intro/
 
